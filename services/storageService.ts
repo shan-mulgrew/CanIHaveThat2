@@ -1,5 +1,6 @@
 import { AllergenPreference, AppSettings } from '@/types/allergen';
 import { Product } from '@/types/product';
+import { DEFAULT_PROFILE, UserProfile } from '@/types/profile';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const DEFAULT_SETTINGS: AppSettings = {
@@ -12,6 +13,25 @@ class StorageService {
   private readonly MAX_HISTORY_ITEMS = 50;
   private readonly ALLERGEN_PREFERENCES_KEY = '@allergen_scanner:allergen_preferences';
   private readonly SETTINGS_KEY = '@allergen_scanner:settings';
+  private readonly PROFILE_KEY = '@allergen_scanner:profile';
+
+  async getProfile(): Promise<UserProfile> {
+    try {
+      const stored = await AsyncStorage.getItem(this.PROFILE_KEY);
+      return stored ? { ...DEFAULT_PROFILE, ...JSON.parse(stored) } : DEFAULT_PROFILE;
+    } catch (error) {
+      console.error('Failed to get profile:', error);
+      return DEFAULT_PROFILE;
+    }
+  }
+
+  async saveProfile(profile: UserProfile): Promise<void> {
+    try {
+      await AsyncStorage.setItem(this.PROFILE_KEY, JSON.stringify(profile));
+    } catch (error) {
+      console.error('Failed to save profile:', error);
+    }
+  }
 
   async getSettings(): Promise<AppSettings> {
     try {
