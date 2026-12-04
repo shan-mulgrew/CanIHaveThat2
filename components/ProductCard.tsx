@@ -6,36 +6,74 @@ import {
   Image,
   ScrollView,
 } from 'react-native';
-import { TriangleAlert as AlertTriangle, CircleCheck as CheckCircle, Circle as XCircle, Info } from 'lucide-react-native';
+import {
+  TriangleAlert as AlertTriangle,
+  CircleCheck as CheckCircle,
+  CircleX as XCircle,
+  CircleHelp as HelpCircle,
+} from 'lucide-react-native';
 import { Product, AllergenStatus } from '@/types/product';
 import { AllergenPreference } from '@/types/allergen';
-import { allergenService } from '@/services/allergenService';
+import { allergenService, Verdict } from '@/services/allergenService';
 
 interface ProductCardProps {
   product: Product;
   preferences: AllergenPreference;
+  strictMode?: boolean;
 }
 
-export function ProductCard({ product, preferences }: ProductCardProps) {
-  
+const formatName = (key: string) => key.replace('_', ' ');
+const formatList = (keys: string[]) => keys.map(formatName).join(', ');
+
+const VERDICT_STYLE = {
+  warning: { bg: '#FEE2E2', title: '#DC2626', text: '#991B1B' },
+  caution: { bg: '#FEF3C7', title: '#D97706', text: '#92400E' },
+  safe: { bg: '#D1FAE5', title: '#059669', text: '#047857' },
+} as const;
+
+function describeVerdict(verdict: Verdict): { title: string; message: string } {
+  switch (verdict.level) {
+    case 'warning':
+      return {
+        title: 'Allergen Warning',
+        message: `Contains or may contain: ${formatList(verdict.allergens.map(w => w.allergen))}`,
+      };
+    case 'caution': {
+      const parts: string[] = [];
+      if (verdict.mayContain.length) parts.push(`May contain: ${formatList(verdict.mayContain)}.`);
+      if (verdict.unknown.length) parts.push(`No data for: ${formatList(verdict.unknown)}.`);
+      return { title: 'Check the Label', message: parts.join(' ') };
+    }
+    case 'safe':
+      return {
+        title: 'No Tracked Allergens Found',
+        message: 'None of your tracked allergens were found in the ingredients. Always check the label.',
+      };
+  }
+}
+
+export function ProductCard({ product, preferences, strictMode = false }: ProductCardProps) {
+
   const getAllergenIcon = (status: AllergenStatus) => {
     switch (status) {
       case 'present':
-        return <CheckCircle size={16} color="#EF4444" strokeWidth={2} />;
+        return <XCircle size={16} color="#EF4444" strokeWidth={2} />;
       case 'may_contain':
         return <AlertTriangle size={16} color="#F59E0B" strokeWidth={2} />;
       case 'not_present':
-        return <XCircle size={16} color="#10B981" strokeWidth={2} />;
+        return <CheckCircle size={16} color="#10B981" strokeWidth={2} />;
       default:
-        return <Info size={16} color="#6B7280" strokeWidth={2} />;
+        return <HelpCircle size={16} color="#6B7280" strokeWidth={2} />;
     }
   };
 
   const sortedAllergens = allergenService
     .getSortedAllergens(product)
-    .filter(([allergen]) => preferences[allergen as keyof AllergenPreference]);
-  const warnings = allergenService.checkProduct(product, preferences, false);
-  
+    .filter(([allergen]) => preferences[allergen]);
+  const verdict = allergenService.getVerdict(product, preferences, strictMode);
+  const verdictStyle = VERDICT_STYLE[verdict.level];
+  const { title: verdictTitle, message: verdictMessage } = describeVerdict(verdict);
+
   const getAllergenColor = (status: AllergenStatus) => {
     switch (status) {
       case 'present':
@@ -62,7 +100,8 @@ export function ProductCard({ product, preferences }: ProductCardProps) {
     }
   };
 
-  const hasAllergens = warnings.length > 0;
+  const VerdictIcon =
+    verdict.level === 'warning' ? XCircle : verdict.level === 'caution' ? AlertTriangle : CheckCircle;
 
   return (
     <View style={styles.container}>
@@ -77,22 +116,12 @@ export function ProductCard({ product, preferences }: ProductCardProps) {
         </View>
       </View>
 
-      <View style={[styles.alertSection, hasAllergens && styles.alertWarning]}>
+      <View style={[styles.alertSection, { backgroundColor: verdictStyle.bg }]}>
         <View style={styles.alertHeader}>
-          {hasAllergens ? (
-            <AlertTriangle size={20} color="#DC2626" strokeWidth={2} />
-          ) : (
-            <CheckCircle size={20} color="#059669" strokeWidth={2} />
-          )}
-          <Text style={[styles.alertTitle, hasAllergens && styles.alertTitleWarning]}>
-            {hasAllergens ? 'Allergen Warning' : 'Safe to Consume'}
-          </Text>
+          <VerdictIcon size={20} color={verdictStyle.title} strokeWidth={2} />
+          <Text style={[styles.alertTitle, { color: verdictStyle.title }]}>{verdictTitle}</Text>
         </View>
-        <Text style={[styles.alertText, hasAllergens && styles.alertTextWarning]}>
-          {hasAllergens
-            ? 'This product contains or may contain allergens you should be aware of'
-            : 'No known allergens detected in this product'}
-        </Text>
+        <Text style={[styles.alertText, { color: verdictStyle.text }]}>{verdictMessage}</Text>
       </View>
 
       <View style={styles.allergensSection}>
@@ -114,7 +143,7 @@ export function ProductCard({ product, preferences }: ProductCardProps) {
               { color: getAllergenTextColor(status) },
             ]}
           >
-            {allergen.replace('_', ' ')}
+            {formatName(allergen)}
           </Text>
         </View>
       ))}
@@ -190,13 +219,9 @@ const styles = StyleSheet.create({
     fontFamily: 'monospace',
   },
   alertSection: {
-    backgroundColor: '#D1FAE5',
     borderRadius: 12,
     padding: 16,
     marginBottom: 20,
-  },
-  alertWarning: {
-    backgroundColor: '#FEE2E2',
   },
   alertHeader: {
     flexDirection: 'row',
@@ -206,19 +231,11 @@ const styles = StyleSheet.create({
   alertTitle: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#059669',
     marginLeft: 8,
-  },
-  alertTitleWarning: {
-    color: '#DC2626',
   },
   alertText: {
     fontSize: 14,
-    color: '#047857',
     lineHeight: 20,
-  },
-  alertTextWarning: {
-    color: '#991B1B',
   },
   allergensSection: {
     marginBottom: 20,

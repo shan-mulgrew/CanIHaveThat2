@@ -8,6 +8,12 @@ export type AllergenKey =
   | 'fish'
   | 'shellfish';
 
+export interface AppSettings {
+  // Treat "may contain" as a warning, not just informational.
+  strictMode: boolean;
+  notifications: boolean;
+}
+
 export interface AllergenPreference {
   milk: boolean;
   eggs: boolean;

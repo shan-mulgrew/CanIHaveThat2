@@ -1,12 +1,12 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  RefreshControlBase,
 } from 'react-native';
+import { useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Clock, Trash2 } from 'lucide-react-native';
 import { ProductCard } from '@/components/ProductCard';
@@ -17,24 +17,35 @@ import { AllergenPreference } from '@/types/allergen';
 export default function HistoryScreen() {
   const [scanHistory, setScanHistory] = useState<Product[]>([]);
   const [allergenPreferences, setAllergenPreferences] = useState<AllergenPreference | null>(null);
+  const [strictMode, setStrictMode] = useState(false);
 
-  useEffect(() => {
-    loadHistory();
-  }, []);
+  // Tabs stay mounted, so reload every time this tab is focused to pick up
+  // new scans and any preference changes made in Settings.
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
 
-  const loadHistory = async () => {
-    try {
-      //console.log('loading history');
-      const [history, preferences] = await Promise.all([
-        storageService.getScanHistory(),
-        storageService.getAllergenPreferences(),
-      ]);
-      setScanHistory(history);
-      setAllergenPreferences(preferences);
-    } catch (error) {
-      console.error('Failed to load scan history:', error);
-    }
-  };
+      (async () => {
+        try {
+          const [history, preferences, settings] = await Promise.all([
+            storageService.getScanHistory(),
+            storageService.getAllergenPreferences(),
+            storageService.getSettings(),
+          ]);
+          if (!active) return;
+          setScanHistory(history);
+          setAllergenPreferences(preferences);
+          setStrictMode(settings.strictMode);
+        } catch (error) {
+          console.error('Failed to load scan history:', error);
+        }
+      })();
+
+      return () => {
+        active = false;
+      };
+    }, [])
+  );
 
   const clearHistory = async () => {
     try {
@@ -78,6 +89,7 @@ export default function HistoryScreen() {
             key={`${product.barcode}-${index}`}
             product={product}
             preferences={allergenPreferences}
+            strictMode={strictMode}
           />
         ))}
       </ScrollView>

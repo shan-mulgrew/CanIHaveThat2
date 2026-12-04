@@ -17,5 +17,6 @@ export interface Product {
     shellfish: AllergenStatus;
   };
   nutritionGrade?: string;
-  scanDate?: Date;
+  // ISO 8601 string (survives JSON round-trips in AsyncStorage; a Date doesn't).
+  scanDate?: string;
 }
