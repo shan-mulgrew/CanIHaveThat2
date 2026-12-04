@@ -16,7 +16,6 @@ import { Camera, FlashlightOff as FlashOff, Slash as FlashOn, RotateCcw } from '
 import { ProductCard } from '@/components/ProductCard';
 import { ScanOverlay } from '@/components/ScanOverlay';
 import { foodService } from '@/services/foodService';
-import { apiService } from '@/services/apiService';
 import { Product } from '@/types/product';
 import { AllergenPreference } from '@/types/allergen';
 import { storageService } from '@/services/storageService';
@@ -28,9 +27,9 @@ export default function ScannerScreen() {
   const [permission, requestPermission] = useCameraPermissions();
   const [scannedProduct, setScannedProduct] = useState<Product | null>(null);
   const [scannedPreferences, setScannedPreferences] = useState<AllergenPreference | null>(null);
+  const [strictMode, setStrictMode] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [flash, setFlash] = useState(false);
-  //const [hasScanned, setHasScanned] = useState(false);
   const scanAnimation = useRef(new Animated.Value(0)).current;
   const scanLock = useRef(false);
 
@@ -88,13 +87,22 @@ export default function ScannerScreen() {
   
     try {
       // 1. Get product info
-      const product = await foodService.getProductByBarcode(data);
-      console.log('[PRODUCT]', product);
-  
-      if (!product) {
+      const result = await foodService.getProductByBarcode(data);
+      console.log('[PRODUCT]', result);
+
+      if (result.status !== 'found') {
+        const [title, message] =
+          result.status === 'not_found'
+            ? ['Product Not Found', 'This product could not be found.']
+            : result.reason === 'timeout'
+              ? ['Request Timed Out', 'The lookup took too long. Please try again.']
+              : result.reason === 'network'
+                ? ['No Connection', 'Check your internet connection and try again.']
+                : ['Server Error', 'The product database is unavailable. Please try again later.'];
+
         Alert.alert(
-          'Product Not Found',
-          'This product could not be found.',
+          title,
+          message,
           [
             {
               text: 'OK',
@@ -110,12 +118,19 @@ export default function ScannerScreen() {
         return;
       }
   
-      // 2. Get user allergen preferences
-      const preferences = await storageService.getAllergenPreferences();
-      console.log('[PREFERENCES]', preferences);
-  
+      // 2. Get user allergen preferences and settings (read fresh every scan
+      //    so changes made in the Settings tab apply immediately)
+      const [preferences, settings] = await Promise.all([
+        storageService.getAllergenPreferences(),
+        storageService.getSettings(),
+      ]);
+
+      // 3. Save to history (doesn't block showing the result)
+      storageService.addToScanHistory(result.product);
+
       setScannedPreferences(preferences);
-      setScannedProduct(product);
+      setStrictMode(settings.strictMode);
+      setScannedProduct(result.product);
 
       scanLock.current = false;
   
@@ -156,7 +171,11 @@ export default function ScannerScreen() {
       <SafeAreaView style={styles.container}>
         <ScrollView style={styles.resultContainer}>
           {scannedPreferences && (
-            <ProductCard product={scannedProduct} preferences={scannedPreferences} />
+            <ProductCard
+              product={scannedProduct}
+              preferences={scannedPreferences}
+              strictMode={strictMode}
+            />
           )}
           <TouchableOpacity style={styles.scanAgainButton} onPress={resetScan}>
             <Text style={styles.scanAgainText}>Scan Another Product</Text>

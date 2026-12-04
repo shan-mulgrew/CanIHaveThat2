@@ -1,10 +1,36 @@
-import { AllergenPreference } from '@/types/allergen';
+import { AllergenPreference, AppSettings } from '@/types/allergen';
 import { Product } from '@/types/product';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+
+const DEFAULT_SETTINGS: AppSettings = {
+  strictMode: false,
+  notifications: true,
+};
+
 class StorageService {
   private readonly SCAN_HISTORY_KEY = '@allergen_scanner:scan_history';
   private readonly MAX_HISTORY_ITEMS = 50;
   private readonly ALLERGEN_PREFERENCES_KEY = '@allergen_scanner:allergen_preferences';
+  private readonly SETTINGS_KEY = '@allergen_scanner:settings';
+
+  async getSettings(): Promise<AppSettings> {
+    try {
+      const stored = await AsyncStorage.getItem(this.SETTINGS_KEY);
+      // Merge so settings added in later versions still get a default.
+      return stored ? { ...DEFAULT_SETTINGS, ...JSON.parse(stored) } : DEFAULT_SETTINGS;
+    } catch (error) {
+      console.error('Failed to get settings:', error);
+      return DEFAULT_SETTINGS;
+    }
+  }
+
+  async saveSettings(settings: AppSettings): Promise<void> {
+    try {
+      await AsyncStorage.setItem(this.SETTINGS_KEY, JSON.stringify(settings));
+    } catch (error) {
+      console.error('Failed to save settings:', error);
+    }
+  }
 
   async getScanHistory(): Promise<Product[]> {
     try {
@@ -37,8 +63,6 @@ class StorageService {
         this.SCAN_HISTORY_KEY,
         JSON.stringify(newHistory)
       );
-  
-      console.log('History saved');
   
     } catch (error) {
       console.error('Failed to add to scan history:', error);

@@ -9,22 +9,14 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Bell, Shield, Info, ChevronRight, TriangleAlert as AlertTriangle } from 'lucide-react-native';
-import { AllergenPreference } from '@/types/allergen';
+import { AllergenPreference, AppSettings } from '@/types/allergen';
 import { storageService } from '@/services/storageService';
 
 export default function SettingsScreen() {
-  const [notifications, setNotifications] = useState(true);
-  const [strictMode, setStrictMode] = useState(false);
-  useEffect(() => {
-    const loadPreferences = async () => {
-      const savedPreferences =
-        await storageService.getAllergenPreferences();
-  
-      setAllergens(savedPreferences);
-    };
-  
-    loadPreferences();
-  }, []);
+  const [settings, setSettings] = useState<AppSettings>({
+    strictMode: false,
+    notifications: true,
+  });
   const [allergens, setAllergens] = useState<AllergenPreference>({
     milk: true,
     eggs: true,
@@ -35,6 +27,25 @@ export default function SettingsScreen() {
     fish: true,
     shellfish: true,
   });
+
+  useEffect(() => {
+    const load = async () => {
+      const [savedPreferences, savedSettings] = await Promise.all([
+        storageService.getAllergenPreferences(),
+        storageService.getSettings(),
+      ]);
+      setAllergens(savedPreferences);
+      setSettings(savedSettings);
+    };
+
+    load();
+  }, []);
+
+  const updateSetting = async <K extends keyof AppSettings>(key: K, value: AppSettings[K]) => {
+    const newSettings = { ...settings, [key]: value };
+    setSettings(newSettings);
+    await storageService.saveSettings(newSettings);
+  };
 
   const allergenList: {
     key: keyof AllergenPreference;
@@ -54,8 +65,6 @@ export default function SettingsScreen() {
     allergen: keyof AllergenPreference,
     enabled: boolean
   ) => {
-    console.log('setting allergens ' + allergen, enabled);
-  
     const newAllergens = {
       ...allergens,
       [allergen]: enabled,
@@ -118,10 +127,10 @@ export default function SettingsScreen() {
             showChevron={false}
             rightContent={
               <Switch
-                value={notifications}
-                onValueChange={setNotifications}
+                value={settings.notifications}
+                onValueChange={value => updateSetting('notifications', value)}
                 trackColor={{ false: '#D1D5DB', true: '#93C5FD' }}
-                thumbColor={notifications ? '#2563EB' : '#F3F4F6'}
+                thumbColor={settings.notifications ? '#2563EB' : '#F3F4F6'}
               />
             }
           />
@@ -136,10 +145,10 @@ export default function SettingsScreen() {
             showChevron={false}
             rightContent={
               <Switch
-                value={strictMode}
-                onValueChange={setStrictMode}
+                value={settings.strictMode}
+                onValueChange={value => updateSetting('strictMode', value)}
                 trackColor={{ false: '#D1D5DB', true: '#86EFAC' }}
-                thumbColor={strictMode ? '#10B981' : '#F3F4F6'}
+                thumbColor={settings.strictMode ? '#10B981' : '#F3F4F6'}
               />
             }
           />
